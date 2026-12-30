@@ -470,6 +470,16 @@ function uploadedAs(files: File[]): PromptDraftAttachment[] {
   }));
 }
 
+const reviewCommand: ProviderCommandSuggestion = {
+  kind: "command",
+  name: "review",
+  source: "command",
+  origin: "user",
+  description: null,
+  argumentHint: null,
+  submitOnSelect: false,
+};
+
 function pngFile(name: string): File {
   return new File([name], name, { type: "image/png" });
 }
@@ -5173,6 +5183,66 @@ describe("ComposerBox prompt actions", () => {
     );
     await waitFor(() =>
       expect(latestValue(changes)).toBe("for rows: and nothing else, only"),
+    );
+  });
+
+  it("keeps a command first when attachments were added before it", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("", {
+      upload: async (files) => uploadedAs(files),
+      commandSuggestions: [reviewCommand],
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [pngFile("a.png")] });
+    await waitFor(() => expect(pillPaths(changes)).toEqual(["uploads/a.png"]));
+    typeAtCursor("/re");
+    await selectCommandSuggestion("review");
+    await waitFor(() => expect(latestValue(changes)).toBe("/review @Image 1 "));
+    typeAtCursor("please");
+
+    expect(latestValue(changes)).toBe("/review @Image 1 please");
+    expect(
+      latestChange(changes)?.mentions.map(({ start, end, resource }) => [
+        start,
+        end,
+        resource.kind,
+      ]),
+    ).toEqual([
+      [0, 7, "command"],
+      [8, 16, "attachment"],
+    ]);
+  });
+
+  it("keeps a command first when an attachment is added in front of it", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("/re", {
+      upload: async (files) => uploadedAs(files),
+      commandSuggestions: [reviewCommand],
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    await selectCommandSuggestion("review");
+    await waitFor(() => expect(latestValue(changes)).toBe("/review "));
+    typeAtCursor("this");
+    moveCursor(1);
+    pasteClipboard({ files: [pngFile("a.png")] });
+
+    await waitFor(() => expect(pillPaths(changes)).toEqual(["uploads/a.png"]));
+    expect(latestValue(changes)).toBe("/review @Image 1 this");
+  });
+
+  it("leaves a command where it is when words come before it", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("", {
+      upload: async (files) => uploadedAs(files),
+      commandSuggestions: [reviewCommand],
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [pngFile("a.png")] });
+    typeAtCursor("then /re");
+    await selectCommandSuggestion("review");
+
+    await waitFor(() =>
+      expect(latestValue(changes)).toBe("@Image 1 then /review "),
     );
   });
 

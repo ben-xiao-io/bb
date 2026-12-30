@@ -115,6 +115,16 @@ function isStarShortcut(event: ReactKeyboardEvent): boolean {
   );
 }
 
+function withoutAttachmentMentions({
+  text,
+  mentions,
+}: ComposerDraft): ComposerDraft {
+  return {
+    text,
+    mentions: mentions.filter((mention) => mention.kind !== "attachment"),
+  };
+}
+
 function insertParts(prompt: ComposerDraft): ComposerInsertPart[] {
   const parts: ComposerInsertPart[] = [];
   let cursor = 0;
@@ -426,9 +436,9 @@ function PromptLibraryPopup() {
     window.localStorage.setItem(scopeStorageKey(pluginId, kind), next);
   };
 
-  const starPrompt = ({ text, mentions }: ComposerDraft) => {
+  const starPrompt = (prompt: ComposerDraft) => {
     library
-      .star({ prompt: { text, mentions } })
+      .star({ prompt: withoutAttachmentMentions(prompt) })
       .then(reload)
       .catch((cause: unknown) =>
         setError(cause instanceof Error ? cause.message : String(cause)),
@@ -464,7 +474,7 @@ function PromptLibraryPopup() {
         attachments: prompt.attachments ?? [],
       });
     } else {
-      composer.insert(insertParts(prompt));
+      composer.insert(insertParts(withoutAttachmentMentions(prompt)));
     }
     composer.closePopup();
     void library.recordInsertion().catch(() => {});

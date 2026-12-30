@@ -74,20 +74,43 @@ function cleanPromptText(input: PromptInput[]): string {
     .trim();
 }
 
-function hasOnlyAttachmentMentions(
-  part: Extract<PromptInput, { type: "text" }>,
-): boolean {
-  const mentions = part.mentions.filter(
-    ({ resource }) => resource.kind === "attachment",
-  );
-  if (mentions.length === 0) return false;
-  const rest = mentions
+function hasOnlyPills(part: Extract<PromptInput, { type: "text" }>): boolean {
+  const rest = part.mentions
+    .filter(
+      ({ resource }) =>
+        resource.kind === "attachment" || resource.kind === "command",
+    )
     .sort((left, right) => right.start - left.start)
     .reduce(
       (text, { start, end }) => text.slice(0, start) + text.slice(end),
       part.text,
     );
   return rest.trim().length === 0;
+}
+
+function withoutAttachmentMentions(
+  part: Extract<PromptInput, { type: "text" }>,
+): PromptInput {
+  let text = "";
+  let cursor = 0;
+  let removed = 0;
+  const mentions: typeof part.mentions = [];
+  for (const mention of [...part.mentions].sort(
+    (left, right) => left.start - right.start,
+  )) {
+    if (mention.resource.kind === "attachment") {
+      text += part.text.slice(cursor, mention.start);
+      cursor = mention.end;
+      removed += mention.end - mention.start;
+    } else {
+      mentions.push({
+        ...mention,
+        start: mention.start - removed,
+        end: mention.end - removed,
+      });
+    }
+  }
+  return { ...part, text: text + part.text.slice(cursor), mentions };
 }
 
 interface ReadTitleInputArgs {
@@ -101,8 +124,8 @@ export async function readTitleInput(
 ): Promise<PromptInput[]> {
   return Promise.all(
     args.input.map(async (part): Promise<PromptInput> => {
-      if (part.type === "text" && hasOnlyAttachmentMentions(part)) {
-        return { ...part, text: "", mentions: [] };
+      if (part.type === "text" && hasOnlyPills(part)) {
+        return withoutAttachmentMentions(part);
       }
       if (part.type !== "localFile" || pathLooksRuntimeReadable(part.path)) {
         return part;

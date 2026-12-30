@@ -4,9 +4,11 @@ import {
   collectInvokedPromptCommands,
   deriveForkTitle,
   deriveTitleFallback,
+  readTitleInput,
   sanitizeGeneratedTitle,
   shouldGenerateThreadTitle,
 } from "../../src/services/threads/title-generation.js";
+import { withTestHarness } from "../helpers/test-app.js";
 
 function textInput(text: string): PromptInput {
   return {
@@ -121,6 +123,40 @@ describe("thread title generation", () => {
       { name: "sync-repo", trigger: "/" },
       { name: "review-diff", trigger: "/" },
     ]);
+  });
+
+  it("titles a command sent with only attachments after the command", async () => {
+    const command = skillInput("review");
+    if (command.type !== "text") throw new Error("expected text");
+    await withTestHarness(async (harness) => {
+      const input = await readTitleInput(harness.deps, {
+        projectId: "proj_titles",
+        input: [
+          {
+            ...command,
+            text: "/review @Image 1",
+            mentions: [
+              {
+                start: 8,
+                end: 16,
+                resource: {
+                  kind: "attachment",
+                  path: "a.png",
+                  label: "Image 1",
+                },
+              },
+              ...command.mentions,
+            ],
+          },
+          { type: "localImage", path: "a.png" },
+        ],
+      });
+
+      expect(deriveTitleFallback(input)).toBe("/review");
+      expect(collectInvokedPromptCommands(input)).toEqual([
+        { name: "review", trigger: "/" },
+      ]);
+    });
   });
 
   it("elides long latin fallbacks at eighty characters", () => {

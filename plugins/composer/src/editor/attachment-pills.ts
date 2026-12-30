@@ -47,6 +47,32 @@ function deletePill(tr: Transaction, position: number): void {
   tr.delete(position, leavesDoubleSpace ? end + 1 : end);
 }
 
+export function moveCommandBeforePills(tr: Transaction): boolean {
+  const block = tr.doc.firstChild;
+  if (!block?.isTextblock) return false;
+  let position = 1;
+  let followsPill = false;
+  for (let index = 0; index < block.childCount; index += 1) {
+    const node = block.child(index);
+    const kind =
+      node.type.name === "mention"
+        ? parsePromptEditorMentionAttrs(node.attrs)?.mention.kind
+        : undefined;
+    if (kind === "command") {
+      if (!followsPill) return false;
+      const spaceAfter = block.maybeChild(index + 1)?.text?.startsWith(" ");
+      tr.delete(position, position + (spaceAfter ? 2 : 1));
+      tr.insert(1, Fragment.from([node, tr.doc.type.schema.text(" ")]));
+      return true;
+    }
+    if (kind === "attachment") followsPill = true;
+    else if (node.type.name !== "hardBreak" && node.text?.trim() !== "")
+      return false;
+    position += node.nodeSize;
+  }
+  return false;
+}
+
 export interface UploadingPill {
   name: string;
   label: string;
@@ -74,12 +100,14 @@ export function insertUploadingPills(
     nodes.push(schema.text(" "));
   const content = Fragment.fromArray(nodes);
   tr.insert(position, content);
-  return tr.setSelection(
+  tr.setSelection(
     TextSelection.create(
       tr.doc,
       position + content.size + (hasSpaceAfter ? 1 : 0),
     ),
   );
+  moveCommandBeforePills(tr);
+  return tr;
 }
 
 export function deleteAttachmentPills(

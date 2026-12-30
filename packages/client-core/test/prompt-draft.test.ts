@@ -117,6 +117,30 @@ describe("prompt draft helpers", () => {
     });
   });
 
+  it("sends only the attachments of a draft that is nothing but their pills", () => {
+    const pill = (start: number, end: number, path: string) => ({
+      start,
+      end,
+      resource: { kind: "attachment" as const, path, label: path },
+    });
+    const draft = {
+      text: "@a.png @b.txt ",
+      mentions: [pill(0, 6, "a.png"), pill(7, 13, "b.txt")],
+      attachments: [
+        { type: "localImage" as const, path: "a.png", name: "a.png" },
+        { type: "localFile" as const, path: "b.txt", name: "b.txt" },
+      ],
+    };
+
+    expect(promptDraftToInput(draft).map((item) => item.type)).toEqual([
+      "localImage",
+      "localFile",
+    ]);
+    expect(
+      promptDraftToInput({ ...draft, text: "@a.png @b.txt ok" })[0],
+    ).toMatchObject({ type: "text", text: "@a.png @b.txt ok" });
+  });
+
   it("sends no size for an unknown or zero-size placeholder attachment", () => {
     const input = promptDraftToInput({
       text: "",

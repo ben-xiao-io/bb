@@ -254,7 +254,14 @@ export function promptDraftToInput(draft: PromptDraftState): PromptInput[] {
       }),
       text.length,
     );
-    input.push({ type: "text", text, mentions });
+    const textBesidePills = mentions
+      .filter((mention) => mention.resource.kind === "attachment")
+      .reduceRight(
+        (rest, { start, end }) => rest.slice(0, start) + rest.slice(end),
+        text,
+      );
+    if (textBesidePills.trim().length > 0)
+      input.push({ type: "text", text, mentions });
   }
 
   for (const attachment of draft.attachments) {

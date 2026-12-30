@@ -106,6 +106,7 @@ import {
 import {
   deleteAttachmentPills,
   insertUploadingPills,
+  moveCommandBeforePills,
   syncAttachmentPills,
   type UploadingPill,
 } from "./editor/attachment-pills";
@@ -2061,6 +2062,8 @@ export function PromptBoxInternal({
                 );
                 lastSyncedEditorValueRef.current = nextValue;
                 onChangeRef.current(nextValue.text, nextValue.mentions);
+                syncTriggerStateRef.current(currentEditor);
+                scheduleRevealEditorSelection();
               },
             );
             view.focus();
@@ -2594,6 +2597,10 @@ export function PromptBoxInternal({
             ]),
             ...(trailingText ? [{ type: "text", text: trailingText }] : []),
           ])
+          .command(({ tr }) => {
+            if (moveCommandBeforePills(tr)) dismissedTriggerRef.current = null;
+            return true;
+          })
           .run();
       } finally {
         skipEditorChangeRef.current = false;
